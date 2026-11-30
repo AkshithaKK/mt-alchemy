@@ -469,6 +469,149 @@
                 ],
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 24,
+                vertical: 55,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1250),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'How we work',
+                        style: TextStyle(
+                          fontSize: 34,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF0B1428),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'A four-step transformation pathway — the thinking behind every engagement.',
+                        style: TextStyle(
+                          fontSize: 17,
+                          color: Color(0xFF7A7A7A),
+                        ),
+                      ),
+                      const SizedBox(height: 30),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final isMobile = constraints.maxWidth < 700;
+                          final steps = [
+                            {
+                              'number': '01',
+                              'title': 'Discover',
+                              'description':
+                              'Listen to your people, understand your culture and identify what matters most.',
+                              'icon': Icons.search,
+                            },
+                            {
+                              'number': '02',
+                              'title': 'Design',
+                              'description':
+                              'Shape a practical, people-centred programme around your organisation.',
+                              'icon': Icons.design_services_outlined,
+                            },
+                            {
+                              'number': '03',
+                              'title': 'Deliver',
+                              'description':
+                              'Bring ideas to life through meaningful learning and engaging experiences.',
+                              'icon': Icons.handshake_outlined,
+                            },
+                            {
+                              'number': '04',
+                              'title': 'Sustain',
+                              'description':
+                              'Build lasting habits that support continued growth and positive change.',
+                              'icon': Icons.trending_up,
+                            },
+                          ];
+
+                          return Wrap(
+                            spacing: 16,
+                            runSpacing: 16,
+                            children: steps.map((step) {
+                              return SizedBox(
+                                width: isMobile
+                                    ? constraints.maxWidth
+                                    : (constraints.maxWidth - 48) / 4,
+                                child: Container(
+                                  padding: const EdgeInsets.all(22),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(15),
+                                    border: Border.all(
+                                      color: const Color(0xFFDCE3F3),
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withOpacity(0.04),
+                                        blurRadius: 12,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          CircleAvatar(
+                                            radius: 23,
+                                            backgroundColor:
+                                            const Color(0xFF0B1428),
+                                            child: Icon(
+                                              step['icon'] as IconData,
+                                              color: Colors.white,
+                                              size: 23,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 15),
+                                          Text(
+                                            step['number'] as String,
+                                            style: const TextStyle(
+                                              fontSize: 27,
+                                              fontWeight: FontWeight.bold,
+                                              color: Color(0xFFE2B85C),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 20),
+                                      Text(
+                                        step['title'] as String,
+                                        style: const TextStyle(
+                                          fontSize: 21,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF0B1428),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        step['description'] as String,
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          height: 1.6,
+                                          color: Color(0xFF657394),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
             const SizedBox(height: 45),
             const SectionHeading(
               eyebrow: 'WHAT WE OFFER',
@@ -918,17 +1061,17 @@
                               vertical: 9,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF1ECF8),
+                              color: const Color(0xFFF5F2EC),
                               borderRadius: BorderRadius.circular(25),
                               border: Border.all(
-                                color: const Color(0xFFD5C5E8),
+                                color: const Color(0xFFE7E2D9),
                               ),
                             ),
                             child: Text(
                               tag,
                               style: const TextStyle(
                                 fontSize: 13,
-                                color: Color(0xFF76539A),
+                                color: Color(0xFF7A7A7A),
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -942,149 +1085,7 @@
             ),
             const SizedBox(height: 45),
 
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 24,
-                vertical: 55,
-              ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1250),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'How we work',
-                        style: TextStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF2346B8),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'A four-step transformation pathway — the thinking behind every engagement.',
-                        style: TextStyle(
-                          fontSize: 17,
-                          color: Color(0xFF657394),
-                        ),
-                      ),
-                      const SizedBox(height: 30),
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final isMobile = constraints.maxWidth < 700;
-                          final steps = [
-                            {
-                              'number': '01',
-                              'title': 'Discover',
-                              'description':
-                              'Listen to your people, understand your culture and identify what matters most.',
-                              'icon': Icons.search,
-                            },
-                            {
-                              'number': '02',
-                              'title': 'Design',
-                              'description':
-                              'Shape a practical, people-centred programme around your organisation.',
-                              'icon': Icons.design_services_outlined,
-                            },
-                            {
-                              'number': '03',
-                              'title': 'Deliver',
-                              'description':
-                              'Bring ideas to life through meaningful learning and engaging experiences.',
-                              'icon': Icons.handshake_outlined,
-                            },
-                            {
-                              'number': '04',
-                              'title': 'Sustain',
-                              'description':
-                              'Build lasting habits that support continued growth and positive change.',
-                              'icon': Icons.trending_up,
-                            },
-                          ];
 
-                          return Wrap(
-                            spacing: 16,
-                            runSpacing: 16,
-                            children: steps.map((step) {
-                              return SizedBox(
-                                width: isMobile
-                                    ? constraints.maxWidth
-                                    : (constraints.maxWidth - 48) / 4,
-                                child: Container(
-                                  padding: const EdgeInsets.all(22),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(15),
-                                    border: Border.all(
-                                      color: const Color(0xFFDCE3F3),
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withOpacity(0.04),
-                                        blurRadius: 12,
-                                        offset: const Offset(0, 4),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          CircleAvatar(
-                                            radius: 23,
-                                            backgroundColor:
-                                            const Color(0xFF3154C9),
-                                            child: Icon(
-                                              step['icon'] as IconData,
-                                              color: Colors.white,
-                                              size: 23,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 15),
-                                          Text(
-                                            step['number'] as String,
-                                            style: const TextStyle(
-                                              fontSize: 27,
-                                              fontWeight: FontWeight.bold,
-                                              color: Color(0xFF6335D8),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 20),
-                                      Text(
-                                        step['title'] as String,
-                                        style: const TextStyle(
-                                          fontSize: 21,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF2346B8),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 10),
-                                      Text(
-                                        step['description'] as String,
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          height: 1.6,
-                                          color: Color(0xFF657394),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            }).toList(),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
             const SizedBox(height: 35),
 
 
