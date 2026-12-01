@@ -137,11 +137,80 @@ class PdfService {
     await _share(doc, '${title.replaceAll(' ', '_')}.pdf');
   }
 
+  /// One-page programme brochure for the Corporate Programmes page.
+  static Future<void> programmeBrochure({
+    required String title,
+    required String service,
+    required String description,
+    required List<String> objectives,
+    required List<String> modules,
+    required Map<String, String> facts,
+    required String priceLine,
+  }) async {
+    final doc = pw.Document();
+    pw.Widget heading(String t) => pw.Padding(
+          padding: const pw.EdgeInsets.only(top: 16, bottom: 6),
+          child: pw.Text(t,
+              style: pw.TextStyle(color: _navy, fontSize: 13, fontWeight: pw.FontWeight.bold)),
+        );
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(40),
+        footer: (_) => pw.Text(
+          'MT Alchemy  |  WhatsApp +6011-7239 9249  |  mabeltan.alchemy@gmail.com  |  '
+          'mt-alchemy-client.web.app',
+          style: const pw.TextStyle(fontSize: 9, color: _grey),
+        ),
+        build: (_) => [
+          pw.Container(
+            padding: const pw.EdgeInsets.all(20),
+            color: _navy,
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text('MT ALCHEMY  |  ${service.toUpperCase()}',
+                    style: const pw.TextStyle(color: _gold, fontSize: 10)),
+                pw.SizedBox(height: 8),
+                pw.Text(title,
+                    style: pw.TextStyle(
+                        color: PdfColors.white, fontSize: 24, fontWeight: pw.FontWeight.bold)),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 14),
+          pw.Text(description, style: const pw.TextStyle(lineSpacing: 3)),
+          heading('Programme at a glance'),
+          pw.TableHelper.fromTextArray(
+            data: [for (final e in facts.entries) [e.key, e.value]],
+            cellAlignment: pw.Alignment.centerLeft,
+            cellStyle: const pw.TextStyle(fontSize: 10),
+            border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
+          ),
+          heading('Learning objectives'),
+          for (final o in objectives) pw.Bullet(text: o),
+          heading('Modules'),
+          for (var i = 0; i < modules.length; i++) pw.Text('${i + 1}. ${modules[i]}'),
+          heading('Investment'),
+          pw.Text(priceLine, style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 6),
+          pw.Text(
+            'Every programme can be adapted to your workforce. Contact us to discuss '
+            'dates, group size and customisation.',
+            style: const pw.TextStyle(color: _grey),
+          ),
+        ],
+      ),
+    );
+    await _share(doc, '${title.replaceAll(' ', '_')}_brochure.pdf');
+  }
+
   /// Employer progress report exported from the corporate dashboard.
   static Future<void> employerReport({
     required String organization,
     required List<List<String>> rows,
     required Map<String, String> summary,
+    List<List<String>> departments = const [],
   }) async {
     final doc = pw.Document();
     doc.addPage(
@@ -163,7 +232,29 @@ class PdfService {
                     style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
             ],
           ),
+          if (departments.isNotEmpty) ...[
+            pw.SizedBox(height: 16),
+            pw.Text('Department performance',
+                style: pw.TextStyle(color: _navy, fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 6),
+            pw.TableHelper.fromTextArray(
+              headers: const [
+                'Department',
+                'Assignments',
+                'Completion',
+                'Avg progress',
+                'Avg score'
+              ],
+              data: departments,
+              headerStyle: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold),
+              headerDecoration: const pw.BoxDecoration(color: _navy),
+              cellAlignment: pw.Alignment.centerLeft,
+            ),
+          ],
           pw.SizedBox(height: 16),
+          pw.Text('Individual progress',
+              style: pw.TextStyle(color: _navy, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 6),
           pw.TableHelper.fromTextArray(
             headers: const ['Employee', 'Department', 'Course', 'Progress', 'Status'],
             data: rows,

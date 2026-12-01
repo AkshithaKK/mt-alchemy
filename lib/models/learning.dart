@@ -16,6 +16,13 @@ class Enrolment {
   final bool passed;
   final String certificateId;
   final String source; // Purchased, Free, Assigned
+
+  /// Employer (organisation owner uid) that assigned the course, if any.
+  /// Lets the rules give that employer read access to this record only.
+  final String orgId;
+
+  /// Trainer of the course at enrolment time, for the trainer read rule.
+  final String trainerEmail;
   final DateTime? enrolledAt;
   final DateTime? completedAt;
 
@@ -33,6 +40,8 @@ class Enrolment {
     this.passed = false,
     this.certificateId = '',
     this.source = 'Purchased',
+    this.orgId = '',
+    this.trainerEmail = '',
     this.enrolledAt,
     this.completedAt,
   });
@@ -69,6 +78,8 @@ class Enrolment {
       passed: (m['passed'] ?? false) as bool,
       certificateId: (m['certificateId'] ?? '') as String,
       source: (m['source'] ?? 'Purchased') as String,
+      orgId: (m['orgId'] ?? '') as String,
+      trainerEmail: (m['trainerEmail'] ?? '') as String,
       enrolledAt: (m['enrolledAt'] as Timestamp?)?.toDate(),
       completedAt: (m['completedAt'] as Timestamp?)?.toDate(),
     );
@@ -87,6 +98,8 @@ class Enrolment {
         'passed': passed,
         'certificateId': certificateId,
         'source': source,
+        'orgId': orgId,
+        'trainerEmail': trainerEmail,
         'enrolledAt': FieldValue.serverTimestamp(),
       };
 }
@@ -144,6 +157,8 @@ class Employee {
   final String name;
   final String email;
   final String department;
+  final String jobRole;
+  final DateTime? invitedAt;
 
   const Employee({
     this.id = '',
@@ -151,6 +166,8 @@ class Employee {
     required this.name,
     required this.email,
     required this.department,
+    this.jobRole = '',
+    this.invitedAt,
   });
 
   factory Employee.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -161,6 +178,8 @@ class Employee {
       name: (m['name'] ?? '') as String,
       email: (m['email'] ?? '') as String,
       department: (m['department'] ?? '') as String,
+      jobRole: (m['jobRole'] ?? '') as String,
+      invitedAt: (m['invitedAt'] as Timestamp?)?.toDate(),
     );
   }
 
@@ -169,6 +188,8 @@ class Employee {
         'name': name,
         'email': email.toLowerCase(),
         'department': department,
+        'jobRole': jobRole,
+        if (invitedAt != null) 'invitedAt': Timestamp.fromDate(invitedAt!),
       };
 }
 

@@ -10,7 +10,11 @@ import 'checkout_page.dart';
 
 /// Store catalogue with Digital / Physical filters.
 class StoreCatalogue extends StatefulWidget {
-  const StoreCatalogue({super.key});
+  /// When set, hides the filters and shows a digital/physical mix of this many
+  /// products (used on the home page).
+  final int? limit;
+
+  const StoreCatalogue({super.key, this.limit});
 
   @override
   State<StoreCatalogue> createState() => _StoreCatalogueState();
@@ -18,29 +22,46 @@ class StoreCatalogue extends StatefulWidget {
 
 class _StoreCatalogueState extends State<StoreCatalogue> {
   String _filter = 'All';
+  late final _stream = Db.publishedProducts();
+
+  /// Alternates digital and physical items so a short list shows both kinds.
+  List<Product> _mixed(List<Product> products, int n) {
+    final digital = products.where((p) => p.isDigital).toList();
+    final physical = products.where((p) => !p.isDigital).toList();
+    final out = <Product>[];
+    for (var i = 0; out.length < n && (i < digital.length || i < physical.length); i++) {
+      if (i < digital.length) out.add(digital[i]);
+      if (i < physical.length && out.length < n) out.add(physical[i]);
+    }
+    return out;
+  }
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Wrap(
-          spacing: 10,
-          children: [
-            for (final f in const ['All', 'Digital', 'Physical'])
-              ChoiceChip(
-                label: Text(f == 'All' ? 'All products' : '$f products'),
-                selected: _filter == f,
-                onSelected: (_) => setState(() => _filter = f),
-              ),
-          ],
-        ),
-        const SizedBox(height: 24),
+        if (widget.limit == null) ...[
+          Wrap(
+            spacing: 10,
+            children: [
+              for (final f in const ['All', 'Digital', 'Physical'])
+                ChoiceChip(
+                  label: Text(f == 'All' ? 'All products' : '$f products'),
+                  selected: _filter == f,
+                  onSelected: (_) => setState(() => _filter = f),
+                ),
+            ],
+          ),
+          const SizedBox(height: 24),
+        ],
         StreamView<List<Product>>(
-          stream: Db.publishedProducts(),
+          stream: _stream,
           builder: (context, products) {
-            final shown = products
-                .where((p) => _filter == 'All' || p.type == _filter)
-                .toList();
+            final shown = widget.limit != null
+                ? _mixed(products, widget.limit!)
+                : products
+                    .where((p) => _filter == 'All' || p.type == _filter)
+                    .toList();
             if (shown.isEmpty) {
               return const EmptyState(
                 icon: Icons.storefront_outlined,

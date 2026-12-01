@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -5,10 +8,14 @@ import 'package:provider/provider.dart';
 import '../../models/course.dart';
 import '../../models/learning.dart';
 import '../../services/firestore_service.dart';
+import '../../services/csv_service.dart';
+import '../../services/download.dart';
 import '../../services/payment_service.dart';
 import '../../services/pdf_service.dart';
+import '../../services/report_service.dart';
 import '../../state/app_state.dart';
 import '../../theme.dart';
+import '../../widgets/charts.dart';
 import '../../widgets/ui.dart';
 import '../admin/admin_portal.dart';
 import '../admin/course_editor.dart';
@@ -193,12 +200,19 @@ class _AssignedToMe extends StatelessWidget {
             const SectionTitle('Assigned to you'),
             for (final a in pending)
               Card(
-                color: yellow.withValues(alpha: 0.12),
+                color: yellow.withValues(alpha: 0.18),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  side: const BorderSide(color: yellow, width: 1.5),
+                ),
                 child: ListTile(
-                  leading: const Icon(Icons.assignment_outlined, color: navy),
-                  title: Text(a.courseTitle),
+                  leading: const Icon(Icons.notifications_active_outlined,
+                      color: navy, semanticLabel: 'New assignment'),
+                  title: Text('New assignment: ${a.courseTitle}',
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
                   subtitle: Text('From ${a.orgName}'
-                      '${a.deadline == null ? '' : ' • due ${shortDate(a.deadline)}'}'),
+                      '${a.deadline == null ? '' : ' • due ${shortDate(a.deadline)}'}'
+                      '${a.deadline != null && a.deadline!.difference(DateTime.now()).inDays < 7 ? '  (due soon)' : ''}'),
                   trailing: FilledButton(
                     onPressed: () => openCourse(context, a.courseId),
                     child: const Text('Start'),
@@ -348,7 +362,7 @@ class EmployerDashboard extends StatelessWidget {
           builder: (context, employees) => StreamView<List<Assignment>>(
             stream: Db.assignmentsForOrg(org.id),
             builder: (context, assignments) => StreamView<List<Enrolment>>(
-              stream: Db.enrolmentsForEmails(employees.map((e) => e.email).toList()),
+              stream: Db.enrolmentsForOrg(org.id),
               builder: (context, enrolments) => _EmployerBody(
                 org: org,
                 employees: employees,
@@ -373,6 +387,16 @@ class _ReportRow {
 
   int get progress => enrolment?.progress ?? 0;
   String get status => enrolment == null ? 'Not started' : enrolment!.statusLabel;
+
+  ReportLine get line => (
+        employee: employee.name,
+        department: employee.department,
+        course: assignment.courseTitle,
+        progress: progress,
+        status: status,
+        completed: enrolment?.passed ?? false,
+        score: enrolment?.quizScore,
+      );
 }
 
 class _EmployerBody extends StatelessWidget {
@@ -416,6 +440,9 @@ class _EmployerBody extends StatelessWidget {
     final rate = r.isEmpty ? 0 : (completed * 100 / r.length).round();
     final scores = r.map((x) => x.enrolment?.quizScore).whereType<int>().toList();
     final avgScore = scores.isEmpty ? 0 : (scores.reduce((a, b) => a + b) / scores.length).round();
+    final depts = departmentStats(r.map((x) => x.line));
+    final certified = r.where((x) => x.enrolment?.passed ?? false).toList();
+    final learningEmails = enrolments.map((e) => e.userEmail).toSet();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -441,7 +468,7 @@ class _EmployerBody extends StatelessWidget {
             style: FilledButton.styleFrom(backgroundColor: navy),
             onPressed: () => showDialog<void>(
               context: context,
-              builder: (_) => _AddEmployeeDialog(orgId: org.id),
+              builder: (_) => _AddEmployeeDialog(org: org),
             ),
             icon: const Icon(Icons.person_add_alt),
             label: const Text('Add Employee'),
@@ -478,9 +505,24 @@ class _EmployerBody extends StatelessWidget {
                             x.status,
                           ],
                       ],
+                      departments: [
+                        for (final d in depts)
+                          [
+                            d.department,
+                            '${d.assignments}',
+                            '${d.completionRate}%',
+                            '${d.avgProgress}%',
+                            d.avgScore == null ? '-' : '${d.avgScore}%',
+                          ],
+                      ],
                     ),
             icon: const Icon(Icons.picture_as_pdf_outlined),
-            label: const Text('Export Report (PDF)'),
+            label: const Text('Export PDF'),
+          ),
+          OutlinedButton.icon(
+            onPressed: r.isEmpty ? null : () => _exportCsv(context, r),
+            icon: const Icon(Icons.table_view_outlined),
+            label: const Text('Export Excel / CSV'),
           ),
           OutlinedButton.icon(
             onPressed: () => onNavigate('Upskilling'),
@@ -526,6 +568,34 @@ class _EmployerBody extends StatelessWidget {
                   ]),
                 ),
         ),
+        const SectionTitle('Department performance'),
+        Panel(
+          child: depts.isEmpty
+              ? const Text('Department comparisons appear once courses are assigned.',
+                  style: TextStyle(color: Colors.black54))
+              : DepartmentChart(stats: depts),
+        ),
+        const SectionTitle('Certificates earned'),
+        Panel(
+          padding: const EdgeInsets.all(8),
+          child: certified.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('No certificates yet. Completed courses will be listed here.',
+                      style: TextStyle(color: Colors.black54)),
+                )
+              : Column(children: [
+                  for (final x in certified)
+                    ListTile(
+                      leading: const Icon(Icons.workspace_premium, color: yellow),
+                      title: Text('${x.employee.name} • ${x.assignment.courseTitle}'),
+                      subtitle: Text('${x.employee.department} • score '
+                          '${x.enrolment?.quizScore ?? '-'}% • '
+                          'completed ${shortDate(x.enrolment?.completedAt)} • '
+                          '${x.enrolment?.certificateId ?? ''}'),
+                    ),
+                ]),
+        ),
         const SectionTitle('Employees'),
         Panel(
           padding: const EdgeInsets.all(8),
@@ -542,6 +612,8 @@ class _EmployerBody extends StatelessWidget {
                     DataColumn(label: Text('Name')),
                     DataColumn(label: Text('Email')),
                     DataColumn(label: Text('Department')),
+                    DataColumn(label: Text('Role')),
+                    DataColumn(label: Text('Status')),
                     DataColumn(label: Text('')),
                   ], rows: [
                     for (final e in employees)
@@ -549,11 +621,24 @@ class _EmployerBody extends StatelessWidget {
                         DataCell(Text(e.name)),
                         DataCell(Text(e.email)),
                         DataCell(Text(e.department)),
-                        DataCell(IconButton(
-                          tooltip: 'Remove employee',
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () => Db.removeEmployee(e.id),
-                        )),
+                        DataCell(Text(e.jobRole.isEmpty ? '-' : e.jobRole)),
+                        DataCell(StatusChip(learningEmails.contains(e.email)
+                            ? 'Learning'
+                            : e.invitedAt != null
+                                ? 'Invited'
+                                : 'Added')),
+                        DataCell(Row(mainAxisSize: MainAxisSize.min, children: [
+                          IconButton(
+                            tooltip: 'Send invite email',
+                            icon: const Icon(Icons.forward_to_inbox_outlined),
+                            onPressed: () => sendInvite(context, org, e),
+                          ),
+                          IconButton(
+                            tooltip: 'Remove employee',
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () => _remove(context, e),
+                          ),
+                        ])),
                       ]),
                   ]),
                 ),
@@ -561,14 +646,74 @@ class _EmployerBody extends StatelessWidget {
       ],
     );
   }
+
+  Future<void> _remove(BuildContext context, Employee e) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Remove ${e.name}?'),
+        content: const Text(
+            'They will no longer appear in your reports. Their own learning record and '
+            'certificates are not deleted.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: danger),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await Db.removeEmployee(e.id);
+    } catch (err) {
+      if (context.mounted) showSnack(context, 'Could not remove: $err');
+    }
+  }
+
+  Future<void> _exportCsv(BuildContext context, List<_ReportRow> rows) async {
+    final csv = buildCsv(reportCsvHeader, reportCsvRows(rows.map((x) => x.line)));
+    final stamp = DateTime.now().toIso8601String().substring(0, 10);
+    try {
+      await saveFile(Uint8List.fromList(utf8.encode('\uFEFF$csv')),
+          '${org.name.replaceAll(' ', '_')}_progress_$stamp.csv', 'text/csv');
+    } catch (e) {
+      if (context.mounted) showSnack(context, 'Could not export: $e');
+    }
+  }
+}
+
+/// Opens the employer's mail app with a ready-written invitation, then marks
+/// the employee as invited. No email is sent by the platform itself.
+Future<void> sendInvite(BuildContext context, Organization org, Employee e) async {
+  final subject = 'Join ${org.name} on MT Alchemy';
+  final body = 'Hi ${e.name},\n\n'
+      '${org.name} has added you to its learning account on MT Alchemy. '
+      'Create a free account at https://mt-alchemy-client.web.app using this email '
+      'address (${e.email}). Any courses we assign to you will then appear on your '
+      'dashboard under "Assigned to you".\n\n'
+      'Thank you,\n${org.contactPerson.isEmpty ? org.name : org.contactPerson}';
+  final url = Uri(
+    scheme: 'mailto',
+    path: e.email,
+    query: 'subject=${Uri.encodeComponent(subject)}&body=${Uri.encodeComponent(body)}',
+  ).toString();
+  try {
+    await openLink(url);
+    if (e.id.isNotEmpty) await Db.markInvited(e.id);
+  } catch (err) {
+    if (context.mounted) showSnack(context, 'Could not open your mail app: $err');
+  }
 }
 
 const departments = ['HR', 'Management', 'Finance', 'Sales', 'Operations', 'IT'];
 
 class _AddEmployeeDialog extends StatefulWidget {
-  final String orgId;
+  final Organization org;
 
-  const _AddEmployeeDialog({required this.orgId});
+  const _AddEmployeeDialog({required this.org});
 
   @override
   State<_AddEmployeeDialog> createState() => _AddEmployeeDialogState();
@@ -578,13 +723,45 @@ class _AddEmployeeDialogState extends State<_AddEmployeeDialog> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _email = TextEditingController();
+  final _role = TextEditingController();
   String _dept = departments.first;
+  bool _invite = true;
+  bool _saving = false;
 
   @override
   void dispose() {
     _name.dispose();
     _email.dispose();
+    _role.dispose();
     super.dispose();
+  }
+
+  Future<void> _add() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
+    final employee = Employee(
+      orgId: widget.org.id,
+      name: _name.text.trim(),
+      email: _email.text.trim().toLowerCase(),
+      department: _dept,
+      jobRole: _role.text.trim(),
+      invitedAt: _invite ? DateTime.now() : null,
+    );
+    try {
+      await Db.addEmployee(employee);
+      if (!mounted) return;
+      Navigator.pop(context);
+      if (_invite) await sendInvite(context, widget.org, employee);
+      if (mounted) {
+        showSnack(context,
+            _invite ? 'Employee added. Your mail app has the invitation ready.' : 'Employee added.');
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _saving = false);
+        showSnack(context, 'Could not add employee: $e');
+      }
+    }
   }
 
   @override
@@ -604,6 +781,7 @@ class _AddEmployeeDialogState extends State<_AddEmployeeDialog> {
             const SizedBox(height: 12),
             TextFormField(
               controller: _email,
+              keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(labelText: 'Work email'),
               validator: (v) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch((v ?? '').trim())
                   ? null
@@ -616,26 +794,27 @@ class _AddEmployeeDialogState extends State<_AddEmployeeDialog> {
               items: [for (final d in departments) DropdownMenuItem(value: d, child: Text(d))],
               onChanged: (v) => setState(() => _dept = v ?? _dept),
             ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _role,
+              decoration: const InputDecoration(labelText: 'Job role (optional)'),
+            ),
+            const SizedBox(height: 6),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _invite,
+              onChanged: (v) => setState(() => _invite = v ?? true),
+              title: const Text('Send an invitation email'),
+              subtitle: const Text('Opens your mail app with a ready-written message.'),
+            ),
           ]),
         ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         FilledButton(
-          onPressed: () async {
-            if (!_formKey.currentState!.validate()) return;
-            await Db.addEmployee(Employee(
-              orgId: widget.orgId,
-              name: _name.text.trim(),
-              email: _email.text.trim().toLowerCase(),
-              department: _dept,
-            ));
-            if (context.mounted) {
-              Navigator.pop(context);
-              showSnack(context, 'Employee added.');
-            }
-          },
-          child: const Text('Add'),
+          onPressed: _saving ? null : _add,
+          child: Text(_saving ? 'Adding…' : 'Add'),
         ),
       ],
     );
@@ -904,7 +1083,7 @@ class TrainerDashboard extends StatelessWidget {
                       ]),
                       const SizedBox(height: 12),
                       StreamView<List<Enrolment>>(
-                        stream: Db.enrolmentsForCourse(c.id),
+                        stream: Db.enrolmentsForTrainer(c.id, c.trainerEmail),
                         builder: (context, learners) => learners.isEmpty
                             ? const Text('No learners enrolled yet.',
                                 style: TextStyle(color: Colors.black54))

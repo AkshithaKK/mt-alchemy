@@ -29,7 +29,43 @@ class _QuestionDraft {
   final question = TextEditingController();
   final options = TextEditingController();
   final explanation = TextEditingController();
+
+  /// Multiple answer: correct option numbers, e.g. "1, 3".
+  final correctNumbers = TextEditingController();
+
+  /// Short answer: accepted answers separated by |.
+  final accepted = TextEditingController();
+  String type = QuestionType.single;
   int answer = 0;
+
+  void applyKey(QuizQuestion q) {
+    answer = q.answer;
+    explanation.text = q.explanation;
+    correctNumbers.text = q.answers.map((i) => i + 1).join(', ');
+    accepted.text = q.accepted.join(' | ');
+  }
+
+  static List<String> splitBar(String s) =>
+      s.split('|').map((x) => x.trim()).where((x) => x.isNotEmpty).toList();
+
+  static List<int> parseNumbers(String s) => [
+        for (final part in s.split(','))
+          if (int.tryParse(part.trim()) != null) int.parse(part.trim()) - 1,
+      ];
+
+  QuizQuestion build() => QuizQuestion(
+        question: question.text.trim(),
+        type: type,
+        options: type == QuestionType.trueFalse
+            ? const ['True', 'False']
+            : type == QuestionType.short
+                ? const []
+                : splitBar(options.text),
+        answer: type == QuestionType.single || type == QuestionType.trueFalse ? answer : 0,
+        answers: type == QuestionType.multi ? parseNumbers(correctNumbers.text) : const [],
+        accepted: type == QuestionType.short ? splitBar(accepted.text) : const [],
+        explanation: explanation.text.trim(),
+      );
 }
 
 class _CourseEditorPageState extends State<CourseEditorPage> {
@@ -50,6 +86,23 @@ class _CourseEditorPageState extends State<CourseEditorPage> {
   final List<_QuestionDraft> _questions = [];
   bool _saving = false;
 
+  /// The answer key lives in a private doc; saving is blocked until it has
+  /// loaded so an edit never overwrites the existing answers with defaults.
+  bool _keyLoaded = true;
+
+  Future<void> _loadKey(Course c) async {
+    setState(() => _keyLoaded = false);
+    try {
+      final full = c.withAnswerKey(await Db.answerKey(c.id));
+      for (var i = 0; i < _questions.length && i < full.questions.length; i++) {
+        _questions[i].applyKey(full.questions[i]);
+      }
+    } catch (e) {
+      if (mounted) showSnack(context, 'Could not load the answer key: $e');
+    }
+    if (mounted) setState(() => _keyLoaded = true);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -58,6 +111,7 @@ class _CourseEditorPageState extends State<CourseEditorPage> {
       _modules.add(_ModuleDraft());
       return;
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadKey(c));
     _title.text = c.title;
     _description.text = c.description;
     _instructor.text = c.instructor;
@@ -80,9 +134,9 @@ class _CourseEditorPageState extends State<CourseEditorPage> {
     for (final q in c.questions) {
       _questions.add(_QuestionDraft()
         ..question.text = q.question
+        ..type = QuestionType.all.contains(q.type) ? q.type : QuestionType.single
         ..options.text = q.options.join(' | ')
-        ..explanation.text = q.explanation
-        ..answer = q.answer);
+        ..applyKey(q));
     }
   }
 
@@ -117,19 +171,7 @@ class _CourseEditorPageState extends State<CourseEditorPage> {
             minutes: int.tryParse(m.minutes.text) ?? 10,
           ),
       ],
-      questions: [
-        for (final q in _questions)
-          QuizQuestion(
-            question: q.question.text.trim(),
-            options: q.options.text
-                .split('|')
-                .map((s) => s.trim())
-                .where((s) => s.isNotEmpty)
-                .toList(),
-            answer: q.answer,
-            explanation: q.explanation.text.trim(),
-          ),
-      ],
+      questions: [for (final q in _questions) q.build()],
     );
     try {
       await Db.saveCourse(course);
@@ -145,6 +187,80 @@ class _CourseEditorPageState extends State<CourseEditorPage> {
   }
 
   String? _required(String? v) => (v ?? '').trim().isEmpty ? 'Required' : null;
+
+  /// Inputs for the correct answer, which differ by question type.
+  List<Widget> _answerFields(_QuestionDraft q) {
+    Widget optionsField() => TextFormField(
+          controller: q.options,
+          decoration: const InputDecoration(
+            labelText: 'Options, separated by |  (e.g. Listen | Interrupt | Ignore)',
+          ),
+          onChanged: (_) => setState(() {}),
+          validator: (v) => _QuestionDraft.splitBar(v ?? '').length < 2
+              ? 'Give at least two options'
+              : null,
+        );
+    switch (q.type) {
+      case QuestionType.trueFalse:
+        return [
+          DropdownButtonFormField<int>(
+            initialValue: q.answer.clamp(0, 1),
+            decoration: const InputDecoration(labelText: 'Correct answer'),
+            items: const [
+              DropdownMenuItem(value: 0, child: Text('True')),
+              DropdownMenuItem(value: 1, child: Text('False')),
+            ],
+            onChanged: (v) => setState(() => q.answer = v!),
+          ),
+        ];
+      case QuestionType.multi:
+        return [
+          optionsField(),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: q.correctNumbers,
+            decoration: const InputDecoration(
+              labelText: 'Correct option numbers, comma separated (e.g. 1, 3)',
+            ),
+            validator: (v) {
+              final n = _QuestionDraft.splitBar(q.options.text).length;
+              final picks = _QuestionDraft.parseNumbers(v ?? '');
+              if (picks.isEmpty) return 'Enter at least one option number';
+              if (picks.any((p) => p < 0 || p >= n)) return 'Use numbers from 1 to $n';
+              return null;
+            },
+          ),
+        ];
+      case QuestionType.short:
+        return [
+          TextFormField(
+            controller: q.accepted,
+            decoration: const InputDecoration(
+              labelText: 'Accepted answers, separated by |  (case and spacing are ignored)',
+            ),
+            validator: (v) =>
+                _QuestionDraft.splitBar(v ?? '').isEmpty ? 'Give at least one answer' : null,
+          ),
+        ];
+      default:
+        final n = _QuestionDraft.splitBar(q.options.text).length;
+        final count = n < 2 ? 2 : n;
+        return [
+          optionsField(),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<int>(
+            key: ValueKey('ans${q.hashCode}$count'),
+            initialValue: q.answer < count ? q.answer : 0,
+            decoration: const InputDecoration(labelText: 'Correct option'),
+            items: [
+              for (var k = 0; k < count; k++)
+                DropdownMenuItem(value: k, child: Text('Option ${k + 1}')),
+            ],
+            onChanged: (v) => setState(() => q.answer = v!),
+          ),
+        ];
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -371,52 +487,44 @@ class _CourseEditorPageState extends State<CourseEditorPage> {
                         icon: const Icon(Icons.delete_outline),
                       ),
                     ]),
+                    DropdownButtonFormField<String>(
+                      key: ValueKey('type$i${_questions[i].type}'),
+                      initialValue: _questions[i].type,
+                      decoration: const InputDecoration(labelText: 'Question type'),
+                      items: [
+                        for (final t in QuestionType.all)
+                          DropdownMenuItem(value: t, child: Text(QuestionType.labels[t]!)),
+                      ],
+                      onChanged: (v) => setState(() {
+                        _questions[i].type = v!;
+                        if (v == QuestionType.trueFalse && _questions[i].answer > 1) {
+                          _questions[i].answer = 0;
+                        }
+                      }),
+                    ),
+                    const SizedBox(height: 12),
                     TextFormField(
                       controller: _questions[i].question,
                       decoration: const InputDecoration(labelText: 'Question'),
                       validator: _required,
                     ),
                     const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _questions[i].options,
-                      decoration: const InputDecoration(
-                        labelText: 'Options, separated by |  (e.g. True | False)',
-                      ),
-                      validator: (v) => (v ?? '').split('|').where((s) => s.trim().isNotEmpty).length < 2
-                          ? 'Give at least two options'
-                          : null,
-                    ),
+                    ..._answerFields(_questions[i]),
                     const SizedBox(height: 12),
-                    Row(children: [
-                      SizedBox(
-                        width: 200,
-                        child: DropdownButtonFormField<int>(
-                          initialValue: _questions[i].answer,
-                          decoration: const InputDecoration(labelText: 'Correct option'),
-                          items: [
-                            for (var k = 0; k < 6; k++)
-                              DropdownMenuItem(value: k, child: Text('Option ${k + 1}')),
-                          ],
-                          onChanged: (v) => setState(() => _questions[i].answer = v!),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _questions[i].explanation,
-                          decoration: const InputDecoration(labelText: 'Explanation'),
-                        ),
-                      ),
-                    ]),
+                    TextFormField(
+                      controller: _questions[i].explanation,
+                      decoration: const InputDecoration(
+                          labelText: 'Explanation (shown after submitting)'),
+                    ),
                   ]),
                 ),
               ),
             const SizedBox(height: 12),
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: navy, padding: const EdgeInsets.all(18)),
-              onPressed: _saving ? null : _save,
+              onPressed: _saving || !_keyLoaded ? null : _save,
               icon: const Icon(Icons.save),
-              label: const Text('Save course'),
+              label: Text(_keyLoaded ? 'Save course' : 'Loading answer key…'),
             ),
           ],
         ),

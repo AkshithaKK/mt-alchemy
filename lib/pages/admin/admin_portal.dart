@@ -8,6 +8,7 @@ import '../../services/firestore_service.dart';
 import '../../services/seed_data.dart';
 import '../../theme.dart';
 import '../../widgets/ui.dart';
+import 'content_tab.dart';
 import 'course_editor.dart';
 
 /// Administrator portal, separate from the public pages.
@@ -22,6 +23,7 @@ class AdminPortal extends StatelessWidget {
     (Icons.people_outline, 'Users'),
     (Icons.mark_email_unread_outlined, 'Enquiries'),
     (Icons.business_outlined, 'Organizations'),
+    (Icons.web_outlined, 'Content'),
   ];
 
   @override
@@ -54,6 +56,7 @@ class AdminPortal extends StatelessWidget {
                 _UsersTab(),
                 _EnquiriesTab(),
                 _OrganizationsTab(),
+                ContentTab(),
               ]),
             ),
           ],
@@ -109,8 +112,9 @@ class _Overview extends StatelessWidget {
           const SizedBox(height: 24),
           const SectionTitle('Demo data'),
           const Text(
-            'Load the sample catalogue (4 courses with modules and quizzes, 6 products). '
-            'Safe to run again: it overwrites the same records.',
+            'Load the sample catalogue (4 courses with modules and quizzes, 6 products) '
+            'and the site content (impact stories, programmes, Insights articles and '
+            'testimonials). Safe to run again: it overwrites the same records.',
           ),
           const SizedBox(height: 10),
           FilledButton.icon(
@@ -124,6 +128,27 @@ class _Overview extends StatelessWidget {
             },
             icon: const Icon(Icons.cloud_upload_outlined),
             label: const Text('Seed demo data'),
+          ),
+          const SizedBox(height: 24),
+          const SectionTitle('Data maintenance'),
+          const Text(
+            'Links older enrolments to the employer that assigned them and to the '
+            "course's current trainer, so the access rules can show each employer and "
+            'trainer only their own learners. Run once after an upgrade, or after '
+            "changing a course's trainer.",
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () async {
+              try {
+                final n = await Db.backfillEnrolmentLinks();
+                if (context.mounted) showSnack(context, 'Updated $n enrolment(s).');
+              } catch (e) {
+                if (context.mounted) showSnack(context, 'Backfill failed: $e');
+              }
+            },
+            icon: const Icon(Icons.link),
+            label: const Text('Backfill enrolment links'),
           ),
         ],
       ),

@@ -42,6 +42,18 @@ service cloud.firestore {
                                         'modules', 'questions']));
     }
 
+    // Answer key for a course's assessment, kept out of the public course doc.
+    // Readable only by admins, the course's trainer and learners who are
+    // enrolled on the course (their enrolment id is "<uid>_<courseId>").
+    match /courses/{courseId}/private/{docId} {
+      function courseTrainer() {
+        return get(/databases/$(database)/documents/courses/$(courseId)).data.trainerEmail == myEmail();
+      }
+      allow read: if isAdmin() || (isTrainer() && courseTrainer())
+                  || (signedIn() && exists(/databases/$(database)/documents/enrolments/$(request.auth.uid + '_' + courseId)));
+      allow write: if isAdmin() || (isTrainer() && courseTrainer());
+    }
+
     match /products/{productId} {
       allow read: if resource.data.status == 'Published' || isAdmin();
       allow create, delete: if isAdmin();
@@ -61,10 +73,21 @@ service cloud.firestore {
       // Ids are "<uid>_<courseId>", so a learner can check their own (even
       // before it exists) without being able to read anyone else's.
       allow get: if signedIn() && enrolmentId.matches(request.auth.uid + '_.*');
+      // Employers only see enrolments created from their own assignments
+      // (orgId = their uid); trainers only see learners on their own courses.
+      // Queries must filter on orgId / trainerEmail for these to pass.
       allow read: if signedIn() && (resource.data.userId == request.auth.uid
-                  || isAdmin() || isTrainer() || isEmployer());
+                  || isAdmin()
+                  || (isEmployer() && resource.data.orgId == request.auth.uid)
+                  || (isTrainer() && resource.data.trainerEmail == myEmail()));
+      // trainerEmail must match the course, and orgId (if set) must be a real
+      // organisation, so a learner cannot attach their record to anyone else.
       allow create: if signedIn() && request.resource.data.userId == request.auth.uid
-                    && enrolmentId == request.auth.uid + '_' + request.resource.data.courseId;
+                    && enrolmentId == request.auth.uid + '_' + request.resource.data.courseId
+                    && request.resource.data.get('trainerEmail', '') ==
+                       get(/databases/$(database)/documents/courses/$(request.resource.data.courseId)).data.get('trainerEmail', '')
+                    && (request.resource.data.get('orgId', '') == ''
+                        || exists(/databases/$(database)/documents/organizations/$(request.resource.data.orgId)));
       allow update: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid
                     && onlyChanges(['completed', 'quizScore', 'passed', 'certificateId', 'completedAt']));
       allow delete: if isAdmin();
@@ -79,7 +102,10 @@ service cloud.firestore {
     match /employees/{employeeId} {
       allow read, delete: if signedIn() && (resource.data.orgId == request.auth.uid || isAdmin());
       allow create: if isEmployer() && request.resource.data.orgId == request.auth.uid;
-      allow update: if isAdmin();
+      // Employers can record an invite or change department / role of their own staff.
+      allow update: if isAdmin()
+                    || (resource.data.orgId == request.auth.uid
+                        && onlyChanges(['invitedAt', 'department', 'jobRole']));
     }
 
     match /assignments/{assignmentId} {
@@ -87,6 +113,32 @@ service cloud.firestore {
                   || myEmail() in resource.data.employeeEmails || isAdmin());
       allow create: if isEmployer() && request.resource.data.orgId == request.auth.uid;
       allow update, delete: if isAdmin() || (signedIn() && resource.data.orgId == request.auth.uid);
+    }
+
+    // ---------- Site content (Impact Stories, Insights, Programmes, Testimonials) ----------
+    // Public marketing content: anyone can read, only administrators edit.
+    match /impactStories/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /articles/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /programmes/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /testimonials/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ---------- EQ self-assessment results (private to each user) ----------
+    match /eqResults/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if signedIn() && request.auth.uid == uid
+                   && request.resource.data.userId == uid;
     }
 
     // ---------- Enquiries (Journey E) ----------

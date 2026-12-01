@@ -54,6 +54,18 @@ class AppState extends ChangeNotifier {
   bool get isEmployer => role == 'Employer';
   bool get isTrainer => role == 'Trainer';
 
+  /// "I'm browsing as" choice from the home page: 'Individual', 'Employer'
+  /// or null when the visitor has not chosen. Signed-in employers always
+  /// count as Employer.
+  String? _browsingAs;
+  String? get browsingAs => isEmployer ? 'Employer' : _browsingAs;
+  bool get seesEmployerContent => isEmployer || isAdmin || _browsingAs == 'Employer';
+
+  void setBrowsingAs(String? audience) {
+    _browsingAs = audience;
+    notifyListeners();
+  }
+
   @override
   void dispose() {
     _sub?.cancel();

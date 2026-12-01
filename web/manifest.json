@@ -1,11 +1,11 @@
 {
-    "name": "mt_alchemy",
-    "short_name": "mt_alchemy",
+    "name": "MT Alchemy",
+    "short_name": "MT Alchemy",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "MT Alchemy Corporate Platform",
+    "background_color": "#F4F2ED",
+    "theme_color": "#0B1426",
+    "description": "People development consultancy: programmes, coaching, online courses and learning resources.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

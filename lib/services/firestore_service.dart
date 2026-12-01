@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../models/content.dart';
 import '../models/course.dart';
 import '../models/learning.dart';
 import '../models/order.dart';
@@ -40,11 +41,29 @@ class Db {
       .snapshots()
       .map((d) => d.exists ? Course.fromDoc(d) : null);
 
-  static Future<void> saveCourse(Course c) => c.id.isEmpty
-      ? col('courses').add(c.toMap())
-      : col('courses').doc(c.id).set(c.toMap());
+  static DocumentReference<Map<String, dynamic>> _answerKey(String courseId) =>
+      col('courses').doc(courseId).collection('private').doc('answerKey');
 
-  static Future<void> deleteCourse(String id) => col('courses').doc(id).delete();
+  /// Saves the public course document and its private answer key together.
+  static Future<void> saveCourse(Course c) async {
+    final ref = c.id.isEmpty ? col('courses').doc() : col('courses').doc(c.id);
+    final batch = _db.batch()
+      ..set(ref, c.toMap())
+      ..set(_answerKey(ref.id), c.answerKeyMap());
+    await batch.commit();
+  }
+
+  /// Answer key for marking. Readable by admins, the course trainer and
+  /// learners enrolled on the course (see firestore.rules).
+  static Future<Map<String, dynamic>?> answerKey(String courseId) async {
+    final d = await _answerKey(courseId).get();
+    return d.data();
+  }
+
+  static Future<void> deleteCourse(String id) async {
+    await _answerKey(id).delete();
+    await col('courses').doc(id).delete();
+  }
 
   // ---------------- Products ----------------
 
@@ -118,20 +137,53 @@ class Db {
           .snapshots()
           .map((s) => s.docs.map(Enrolment.fromDoc).toList());
 
+  /// All enrolments on a course. Admin only; trainers use [enrolmentsForTrainer].
   static Stream<List<Enrolment>> enrolmentsForCourse(String courseId) =>
       col('enrolments')
           .where('courseId', isEqualTo: courseId)
           .snapshots()
           .map((s) => s.docs.map(Enrolment.fromDoc).toList());
 
-  /// Firestore allows up to 30 values in a whereIn filter.
-  static Stream<List<Enrolment>> enrolmentsForEmails(List<String> emails) {
-    if (emails.isEmpty) return Stream.value(const []);
-    return col('enrolments')
-        .where('userEmail', whereIn: emails.take(30).toList())
-        .snapshots()
-        .map((s) => s.docs.map(Enrolment.fromDoc).toList());
+  /// A trainer's learners on one course. The trainerEmail filter is required
+  /// by the security rules, which only let trainers read their own learners.
+  static Stream<List<Enrolment>> enrolmentsForTrainer(String courseId, String email) =>
+      col('enrolments')
+          .where('courseId', isEqualTo: courseId)
+          .where('trainerEmail', isEqualTo: email)
+          .snapshots()
+          .map((s) => s.docs.map(Enrolment.fromDoc).toList());
+
+  /// Enrolments created from this employer's assignments. The orgId filter is
+  /// required by the security rules (employers only see their own staff).
+  static Stream<List<Enrolment>> enrolmentsForOrg(String orgId) => col('enrolments')
+      .where('orgId', isEqualTo: orgId)
+      .snapshots()
+      .map((s) => s.docs.map(Enrolment.fromDoc).toList());
+
+  /// One-off admin repair for enrolments created before orgId / trainerEmail
+  /// were recorded. Returns how many records were updated.
+  static Future<int> backfillEnrolmentLinks() async {
+    final courses = {for (final d in (await col('courses').get()).docs) d.id: d.data()};
+    final assignments = (await col('assignments').get()).docs.map(Assignment.fromDoc).toList();
+    var updated = 0;
+    for (final d in (await col('enrolments').get()).docs) {
+      final e = Enrolment.fromDoc(d);
+      final trainer = (courses[e.courseId]?['trainerEmail'] ?? '') as String;
+      final org = assignments
+              .where((a) => a.courseId == e.courseId && a.employeeEmails.contains(e.userEmail))
+              .firstOrNull
+              ?.orgId ??
+          e.orgId;
+      if (trainer != e.trainerEmail || org != e.orgId) {
+        await d.reference.update({'trainerEmail': trainer, 'orgId': org});
+        updated++;
+      }
+    }
+    return updated;
   }
+
+  static Future<void> markInvited(String employeeId) =>
+      col('employees').doc(employeeId).update({'invitedAt': FieldValue.serverTimestamp()});
 
   // ---------------- Enquiries ----------------
 
@@ -195,4 +247,45 @@ class Db {
           .where('employeeEmails', arrayContains: email)
           .snapshots()
           .map((s) => s.docs.map(Assignment.fromDoc).toList());
+
+  // ---------------- Site content (admin managed) ----------------
+
+  static Stream<List<ImpactStory>> impactStories() => col('impactStories')
+      .snapshots()
+      .map((s) => _sorted(s.docs.map(ImpactStory.fromDoc).toList(),
+          (a, b) => a.order.compareTo(b.order)));
+
+  static Stream<List<Article>> articles() => col('articles').snapshots().map(
+      (s) => _sorted(
+          s.docs.map(Article.fromDoc).toList(),
+          (a, b) => (b.publishedAt ?? DateTime.now())
+              .compareTo(a.publishedAt ?? DateTime.now())));
+
+  static Stream<List<Programme>> programmes() => col('programmes')
+      .snapshots()
+      .map((s) => _sorted(s.docs.map(Programme.fromDoc).toList(),
+          (a, b) => a.order.compareTo(b.order)));
+
+  static Stream<List<Testimonial>> testimonials() => col('testimonials')
+      .snapshots()
+      .map((s) => _sorted(s.docs.map(Testimonial.fromDoc).toList(),
+          (a, b) => a.order.compareTo(b.order)));
+
+  /// Latest EQ self-assessment result, one document per user.
+  static Future<void> saveEqResult(String uid, Map<String, dynamic> result) =>
+      col('eqResults').doc(uid).set({
+        ...result,
+        'userId': uid,
+        'takenAt': FieldValue.serverTimestamp(),
+      });
+
+  /// Generic save used by the admin Content tab. An empty [id] creates a new doc.
+  static Future<void> saveContent(
+          String collection, String id, Map<String, dynamic> data) =>
+      id.isEmpty
+          ? col(collection).add(data)
+          : col(collection).doc(id).set(data, SetOptions(merge: true));
+
+  static Future<void> deleteContent(String collection, String id) =>
+      col(collection).doc(id).delete();
 }

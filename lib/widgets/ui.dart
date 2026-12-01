@@ -3,15 +3,17 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 
 /// Lets pushed pages jump back to a top-level page of the main website.
+/// [arg] is an optional preset for the target page, e.g. the enquiry type
+/// to pre-select on Contact.
 class AppNav {
-  static void Function(String page)? _navigate;
+  static void Function(String page, [Object? arg])? _navigate;
 
-  static void register(void Function(String page) navigate) =>
+  static void register(void Function(String page, [Object? arg]) navigate) =>
       _navigate = navigate;
 
-  static void go(BuildContext context, String page) {
+  static void go(BuildContext context, String page, {Object? arg}) {
     Navigator.of(context).popUntil((route) => route.isFirst);
-    _navigate?.call(page);
+    _navigate?.call(page, arg);
   }
 }
 

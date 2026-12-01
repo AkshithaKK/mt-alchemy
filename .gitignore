@@ -54,3 +54,6 @@ app.*.map.json
 /docs/*.docx
 /docs/*.pdf
 /docs/*.pptx
+
+# Local session notes
+/HANDOFF.md

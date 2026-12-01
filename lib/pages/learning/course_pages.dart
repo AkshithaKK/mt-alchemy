@@ -16,22 +16,31 @@ import 'course_player.dart';
 class CourseCatalogue extends StatefulWidget {
   final Widget Function(Course course, VoidCallback onTap) cardBuilder;
   final int? limit;
+  final String? initialCategory;
 
-  const CourseCatalogue({super.key, required this.cardBuilder, this.limit});
+  const CourseCatalogue({
+    super.key,
+    required this.cardBuilder,
+    this.limit,
+    this.initialCategory,
+  });
 
   @override
   State<CourseCatalogue> createState() => _CourseCatalogueState();
 }
 
 class _CourseCatalogueState extends State<CourseCatalogue> {
-  String _category = 'All';
+  late String _category = widget.initialCategory ?? 'All';
+  late final _stream = Db.publishedCourses();
 
   @override
   Widget build(BuildContext context) {
     return StreamView<List<Course>>(
-      stream: Db.publishedCourses(),
+      stream: _stream,
       builder: (context, courses) {
-        final categories = {'All', ...courses.map((c) => c.category)};
+        // Always offer the full category list from the brief, plus any extra
+        // category an admin has created.
+        final categories = {'All', ...courseCategories, ...courses.map((c) => c.category)};
         var shown = courses
             .where((c) => _category == 'All' || c.category == _category)
             .toList();
@@ -54,10 +63,15 @@ class _CourseCatalogueState extends State<CourseCatalogue> {
               ),
             const SizedBox(height: 20),
             if (shown.isEmpty)
-              const EmptyState(
+              EmptyState(
                 icon: Icons.school_outlined,
-                title: 'No courses published yet',
-                message: 'Courses published from the admin portal will show here.',
+                title: _category == 'All'
+                    ? 'No courses published yet'
+                    : 'No $_category courses yet',
+                message: _category == 'All'
+                    ? 'Courses published from the admin portal will show here.'
+                    : 'New courses in this area are on the way. Try another category, '
+                        'or ask us about a workshop for your team.',
               )
             else
               Wrap(
@@ -279,7 +293,7 @@ class _EnrolPanel extends StatefulWidget {
 class _EnrolPanelState extends State<_EnrolPanel> {
   bool _busy = false;
 
-  Future<void> _enrol({required String source}) async {
+  Future<void> _enrol({required String source, String orgId = ''}) async {
     final app = context.read<AppState>();
     final course = widget.course;
 
@@ -333,6 +347,8 @@ class _EnrolPanelState extends State<_EnrolPanel> {
         moduleCount: course.modules.length,
         courseHours: course.durationHours,
         source: source,
+        orgId: orgId,
+        trainerEmail: course.trainerEmail,
       ));
       if (!mounted) return;
       showSnack(context, 'You are enrolled in ${course.title}.');
@@ -396,7 +412,9 @@ class _EnrolPanelState extends State<_EnrolPanel> {
                     textAlign: TextAlign.center),
                 const SizedBox(height: 10),
                 FilledButton(
-                  onPressed: _busy ? null : () => _enrol(source: 'Assigned'),
+                  onPressed: _busy
+                      ? null
+                      : () => _enrol(source: 'Assigned', orgId: assigned.orgId),
                   child: const Text('Start assigned course'),
                 ),
               ] else

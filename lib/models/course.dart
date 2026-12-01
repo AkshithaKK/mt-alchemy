@@ -29,33 +29,129 @@ class CourseModule {
       {'title': title, 'type': type, 'content': content, 'minutes': minutes};
 }
 
-/// A multiple-choice question. [answer] is the index of the correct option.
+/// Question types supported by the assessment (Scope 4.14).
+class QuestionType {
+  static const single = 'single'; // multiple choice, one correct option
+  static const trueFalse = 'trueFalse';
+  static const multi = 'multi'; // multiple answer, all correct options
+  static const short = 'short'; // short typed answer
+
+  static const all = [single, trueFalse, multi, short];
+  static const labels = {
+    single: 'Multiple choice',
+    trueFalse: 'True / false',
+    multi: 'Multiple answer',
+    short: 'Short answer',
+  };
+}
+
+/// An assessment question.
+///
+/// The public part (question, type, options) is stored on the course
+/// document. The answer key ([answer], [answers], [accepted], [explanation])
+/// is stored separately in `courses/{id}/private/answerKey` so it cannot be
+/// read from the public catalogue; see [Course.answerKeyMap].
+///
+/// Expected responses when marking:
+/// single / trueFalse: `int` option index; multi: `Set<int>`; short: `String`.
 class QuizQuestion {
   final String question;
+  final String type;
   final List<String> options;
   final int answer;
+  final List<int> answers;
+  final List<String> accepted;
   final String explanation;
 
   const QuizQuestion({
     required this.question,
-    required this.options,
-    required this.answer,
+    this.type = QuestionType.single,
+    this.options = const [],
+    this.answer = 0,
+    this.answers = const [],
+    this.accepted = const [],
     this.explanation = '',
   });
 
+  /// Options actually shown to the learner.
+  List<String> get choices =>
+      type == QuestionType.trueFalse ? const ['True', 'False'] : options;
+
   factory QuizQuestion.fromMap(Map<String, dynamic> m) => QuizQuestion(
         question: (m['question'] ?? '') as String,
+        // Questions saved before types existed are single-choice.
+        type: (m['type'] ?? QuestionType.single) as String,
         options: List<String>.from(m['options'] ?? const []),
         answer: (m['answer'] as num?)?.toInt() ?? 0,
+        answers: [for (final x in (m['answers'] as List? ?? const [])) (x as num).toInt()],
+        accepted: List<String>.from(m['accepted'] ?? const []),
         explanation: (m['explanation'] ?? '') as String,
       );
 
-  Map<String, dynamic> toMap() => {
+  /// Copy with the answer key fields taken from [key].
+  QuizQuestion withKey(Map<String, dynamic> key) => QuizQuestion(
+        question: question,
+        type: type,
+        options: options,
+        answer: (key['answer'] as num?)?.toInt() ?? answer,
+        answers: key['answers'] == null
+            ? answers
+            : [for (final x in key['answers'] as List) (x as num).toInt()],
+        accepted: key['accepted'] == null ? accepted : List<String>.from(key['accepted']),
+        explanation: (key['explanation'] ?? explanation) as String,
+      );
+
+  Map<String, dynamic> toPublicMap() => {
         'question': question,
-        'options': options,
+        'type': type,
+        'options': type == QuestionType.trueFalse ? const ['True', 'False'] : options,
+      };
+
+  Map<String, dynamic> toKeyMap() => {
         'answer': answer,
+        'answers': answers,
+        'accepted': accepted,
         'explanation': explanation,
       };
+
+  Map<String, dynamic> toMap() => {...toPublicMap(), ...toKeyMap()};
+
+  static String _normalise(String s) =>
+      s.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ').replaceAll(RegExp(r'[.!?]$'), '');
+
+  /// True when [response] has been given (used to enable Next / Submit).
+  static bool isAnswered(Object? response) => switch (response) {
+        null => false,
+        Set<int> s => s.isNotEmpty,
+        String s => s.trim().isNotEmpty,
+        _ => true,
+      };
+
+  bool isCorrect(Object? response) {
+    switch (type) {
+      case QuestionType.multi:
+        if (response is! Set<int>) return false;
+        return response.length == answers.length && response.containsAll(answers);
+      case QuestionType.short:
+        if (response is! String || response.trim().isEmpty) return false;
+        final given = _normalise(response);
+        return accepted.any((a) => _normalise(a) == given);
+      default:
+        return response is int && response == answer;
+    }
+  }
+
+  /// Human-readable correct answer for the review screen.
+  String get correctAnswerText {
+    switch (type) {
+      case QuestionType.multi:
+        return [for (final i in answers) if (i < choices.length) choices[i]].join(', ');
+      case QuestionType.short:
+        return accepted.isEmpty ? '-' : accepted.first;
+      default:
+        return answer < choices.length ? choices[answer] : '-';
+    }
+  }
 }
 
 /// Result of marking a quiz attempt.
@@ -70,15 +166,16 @@ class QuizResult {
   bool get passed => percent >= passingScore;
 }
 
-/// Marks [answers] (selected option index per question, null = unanswered).
+/// Marks [answers], one response per question (null = unanswered). See
+/// [QuizQuestion] for the response type each question type expects.
 QuizResult gradeQuiz(
   List<QuizQuestion> questions,
-  List<int?> answers,
+  List<Object?> answers,
   int passingScore,
 ) {
   var correct = 0;
   for (var i = 0; i < questions.length; i++) {
-    if (i < answers.length && answers[i] == questions[i].answer) correct++;
+    if (i < answers.length && questions[i].isCorrect(answers[i])) correct++;
   }
   return QuizResult(correct, questions.length, passingScore);
 }
@@ -167,6 +264,41 @@ class Course {
         'passingScore': passingScore,
         'objectives': objectives,
         'modules': modules.map((m) => m.toMap()).toList(),
-        'questions': questions.map((q) => q.toMap()).toList(),
+        // Answers are deliberately left out; they live in the answer key doc.
+        'questions': questions.map((q) => q.toPublicMap()).toList(),
       };
+
+  /// Contents of `courses/{id}/private/answerKey`.
+  Map<String, dynamic> answerKeyMap() => {
+        'keys': questions.map((q) => q.toKeyMap()).toList(),
+      };
+
+  /// Copy of this course with the answer key merged into its questions.
+  Course withAnswerKey(Map<String, dynamic>? key) {
+    final keys = (key?['keys'] as List?) ?? const [];
+    if (keys.isEmpty) return this;
+    return Course(
+      id: id,
+      title: title,
+      category: category,
+      description: description,
+      instructor: instructor,
+      trainerEmail: trainerEmail,
+      level: level,
+      audience: audience,
+      durationHours: durationHours,
+      price: price,
+      rating: rating,
+      status: status,
+      passingScore: passingScore,
+      objectives: objectives,
+      modules: modules,
+      questions: [
+        for (var i = 0; i < questions.length; i++)
+          i < keys.length
+              ? questions[i].withKey(Map<String, dynamic>.from(keys[i] as Map))
+              : questions[i],
+      ],
+    );
+  }
 }

@@ -1,6 +1,7 @@
 import '../models/course.dart';
 import '../models/product.dart';
 import 'firestore_service.dart';
+import 'seed_content.dart';
 
 /// Demo catalogue written for this project. Fixed document ids make seeding
 /// safe to run more than once (it overwrites rather than duplicates).
@@ -99,6 +100,25 @@ const _courses = <String, Course>{
         answer: 1,
         explanation: 'Labelling an emotion slows the reaction and gives you choice.',
       ),
+      QuizQuestion(
+        question: 'Emotional intelligence is a fixed trait that cannot be developed.',
+        type: QuestionType.trueFalse,
+        answer: 1,
+        explanation: 'False. Like any skill, it grows with practice and feedback.',
+      ),
+      QuizQuestion(
+        question: 'Which of these are common workplace triggers mentioned in the lesson?',
+        type: QuestionType.multi,
+        options: ['Unclear feedback', 'Tight deadlines', 'A tidy desk', 'Feeling unheard'],
+        answers: [0, 1, 3],
+        explanation: 'Unclear feedback, tight deadlines and feeling unheard were all listed.',
+      ),
+      QuizQuestion(
+        question: 'In the pause routine, which step comes straight after "Stop"?',
+        type: QuestionType.short,
+        accepted: ['Breathe', 'Take a breath', 'Take one slow breath'],
+        explanation: 'Stop, Breathe, Name, Choose.',
+      ),
     ],
   ),
   'mindful-leader': Course(
@@ -166,6 +186,30 @@ const _courses = <String, Course>{
         options: ['Work longer hours', 'Make better decisions', 'Avoid meetings', 'Skip planning'],
         answer: 1,
         explanation: 'Lower stress in the room supports clearer thinking.',
+      ),
+      QuizQuestion(
+        question: 'Feedback is most useful when it is about the person\'s personality.',
+        type: QuestionType.trueFalse,
+        answer: 1,
+        explanation: 'False. Focus on actions, which the person can change.',
+      ),
+      QuizQuestion(
+        question: 'Which three moves help people feel heard?',
+        type: QuestionType.multi,
+        options: [
+          'Put the screen away',
+          'Summarise what you heard',
+          'Prepare your reply while they talk',
+          'Ask one open question',
+        ],
+        answers: [0, 1, 3],
+        explanation: 'Planning your reply while they talk means you are not really listening.',
+      ),
+      QuizQuestion(
+        question: 'Feedback should describe the situation, the behaviour and its ____.',
+        type: QuestionType.short,
+        accepted: ['Impact', 'Effect'],
+        explanation: 'Situation, behaviour, impact, then invite their view.',
       ),
     ],
   ),
@@ -333,11 +377,17 @@ Future<int> seedDemoData() async {
   var count = 0;
   for (final e in _courses.entries) {
     await Db.col('courses').doc(e.key).set(e.value.toMap());
+    await Db.col('courses')
+        .doc(e.key)
+        .collection('private')
+        .doc('answerKey')
+        .set(e.value.answerKeyMap());
     count++;
   }
   for (final e in _products.entries) {
     await Db.col('products').doc(e.key).set(e.value.toMap());
     count++;
   }
+  count += await seedSiteContent();
   return count;
 }
