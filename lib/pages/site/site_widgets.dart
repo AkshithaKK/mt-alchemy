@@ -57,37 +57,54 @@ class _FloatingIconState extends State<FloatingIcon>
 
 // -------------------- REUSABLE WIDGETS --------------------
 
+/// Page header. With [image] (an asset path) the photo fills the banner
+/// behind a dark navy overlay so the white text stays readable.
 class PageBanner extends StatelessWidget {
   final String title;
   final String subtitle;
+  final String? image;
 
   const PageBanner({
     super.key,
     required this.title,
     required this.subtitle,
+    this.image,
   });
 
   @override
   Widget build(BuildContext context) {
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [navy, blue, yellow],
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-        ),
+      padding: EdgeInsets.symmetric(horizontal: 24, vertical: image == null ? 48 : (narrow ? 60 : 90)),
+      decoration: BoxDecoration(
+        gradient: image == null
+            ? const LinearGradient(
+                colors: [navy, blue, yellow],
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+              )
+            : null,
+        image: image == null
+            ? null
+            : DecorationImage(
+                image: AssetImage(image!),
+                fit: BoxFit.cover,
+                colorFilter: const ColorFilter.mode(Color(0xB30B1426), BlendMode.darken),
+              ),
       ),
       child: Column(
         children: [
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 34,
-              fontWeight: FontWeight.bold,
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: narrow ? 28 : 34,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -269,6 +286,30 @@ class _FeatureCardState extends State<FeatureCard> {
   }
 }
 
+/// Photo shown on course cards for each learning category.
+String courseImage(String category) {
+  switch (category) {
+    case 'Emotional Intelligence':
+      return 'assets/images/photo5.jpg';
+    case 'Mindfulness':
+      return 'assets/images/photo6.jpg';
+    case 'Leadership':
+      return 'assets/images/photo7.jpg';
+    case 'Communication':
+      return 'assets/images/photo8.jpg';
+    case 'Team Effectiveness':
+      return 'assets/images/photo9.jpg';
+    case 'Workplace Well-being':
+      return 'assets/images/photo10.jpg';
+    case 'Personal Development':
+      return 'assets/images/photo11.jpg';
+    case 'Organizational Development':
+      return 'assets/images/photo12.jpg';
+    default:
+      return 'assets/images/learning.jpg';
+  }
+}
+
 class CourseCard extends StatefulWidget {
   final Course course;
   final VoidCallback onTap;
@@ -315,15 +356,23 @@ class _CourseCardState extends State<CourseCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 240),
-                height: 130,
+              SizedBox(
+                height: 150,
                 width: double.infinity,
-                color: course.color.withValues(alpha: _hovering ? 0.17 : 0.10),
-                child: AnimatedScale(
-                  duration: const Duration(milliseconds: 240),
-                  scale: _hovering ? 1.10 : 1.0,
-                  child: Icon(course.icon, color: course.color, size: 55),
+                child: ClipRect(
+                  child: AnimatedScale(
+                    duration: const Duration(milliseconds: 300),
+                    scale: _hovering ? 1.06 : 1.0,
+                    child: Image.asset(
+                      courseImage(course.category),
+                      fit: BoxFit.cover,
+                      excludeFromSemantics: true,
+                      errorBuilder: (_, _, _) => Container(
+                        color: course.color.withValues(alpha: 0.10),
+                        child: Icon(course.icon, color: course.color, size: 55),
+                      ),
+                    ),
+                  ),
                 ),
               ),
               Padding(

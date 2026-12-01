@@ -45,6 +45,7 @@ class CoachingPage extends StatelessWidget {
       child: Column(
         children: [
           const PageBanner(
+            image: 'assets/images/photo25.jpg',
             title: 'Individual Coaching',
             subtitle:
                 'One-to-one support to understand yourself better and move forward with '

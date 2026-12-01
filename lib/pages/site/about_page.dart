@@ -14,6 +14,7 @@ class AboutPage extends StatelessWidget {
       child: Column(
         children: [
           const PageBanner(
+            image: 'assets/images/photo21.jpg',
             title: 'About MT Alchemy',
             subtitle:
                 'A human-centred people development consultancy for individuals, '

@@ -26,6 +26,7 @@ class _ImpactStoriesPageState extends State<ImpactStoriesPage> {
       child: Column(
         children: [
           const PageBanner(
+            image: 'assets/images/photo24.jpg',
             title: 'Impact Stories',
             subtitle:
                 'A selection of workshops from our portfolio: who we worked with, what we '

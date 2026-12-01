@@ -32,6 +32,7 @@ class _InsightsPageState extends State<InsightsPage> {
       child: Column(
         children: [
           const PageBanner(
+            image: 'assets/images/photo19.jpg',
             title: 'Insights',
             subtitle:
                 'Short reads, guides and resources on emotional intelligence, leadership '

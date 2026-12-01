@@ -46,10 +46,11 @@ class _HomePageState extends State<HomePage> {
             padding: EdgeInsets.symmetric(
                 horizontal: narrow ? 22 : 64, vertical: narrow ? 45 : 76),
             decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [navy, blue, Color(0xFF263A5A)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
+              color: navy,
+              image: DecorationImage(
+                image: AssetImage('assets/images/hero.jpg'),
+                fit: BoxFit.cover,
+                colorFilter: ColorFilter.mode(Color(0xC20B1426), BlendMode.darken),
               ),
             ),
             child: Wrap(
@@ -204,6 +205,19 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(height: 50),
 
+          // ---------------- How we work ----------------
+          const SectionHeading(
+            eyebrow: 'HOW WE WORK',
+            title: 'A four-step pathway behind every engagement',
+            subtitle: 'From the first conversation to habits that last.',
+          ),
+          const SizedBox(height: 24),
+          const SiteSection(
+            padding: EdgeInsets.symmetric(horizontal: 24),
+            child: _HowWeWork(),
+          ),
+          const SizedBox(height: 50),
+
           // ---------------- Upskilling ----------------
           const SectionHeading(
             eyebrow: 'UPSKILLING',
@@ -277,13 +291,22 @@ class _HomePageState extends State<HomePage> {
                         fontWeight: FontWeight.bold,
                         letterSpacing: 2,
                         fontSize: 11)),
-                const SizedBox(height: 10),
-                const _CountUp(target: 1100, suffix: '+'),
-                const Text('participants impacted',
-                    style: TextStyle(color: Colors.white, fontSize: 18)),
-                const SizedBox(height: 8),
+                const SizedBox(height: 18),
+                // Every figure here comes from MT Alchemy's company profile.
+                const Wrap(
+                  spacing: 18,
+                  runSpacing: 24,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    _Stat(value: _CountUp(target: 1100, suffix: '+'), label: 'Participants impacted'),
+                    _Stat(value: _CountUp(target: 12), label: 'Workshops in our portfolio'),
+                    _Stat(value: _CountUp(target: 5), label: 'Types of communities served'),
+                    _Stat(value: _CountUp(target: 6), label: 'Specialist service areas'),
+                  ],
+                ),
+                const SizedBox(height: 14),
                 const Text(
-                  'Across schools, corporate teams, youth programmes, NGOs and community groups.',
+                  'Schools, corporate teams, youth programmes, NGOs and community groups.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white70),
                 ),
@@ -375,7 +398,98 @@ class _AudienceButton extends StatelessWidget {
   }
 }
 
-/// Animated "1,100+" counter.
+class _Stat extends StatelessWidget {
+  final Widget value;
+  final String label;
+  const _Stat({required this.value, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    return SizedBox(
+      width: w < 600 ? (w - 70) / 2 : 220,
+      child: Column(children: [
+        value,
+        const SizedBox(height: 4),
+        Text(label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white, fontSize: 15)),
+      ]),
+    );
+  }
+}
+
+/// One step of the Discover / Design / Deliver / Sustain pathway.
+class _HowWeWork extends StatelessWidget {
+  const _HowWeWork();
+
+  static const _steps = [
+    ('01', 'Discover', Icons.search,
+        'Listen to your people, understand your culture and identify what matters most.'),
+    ('02', 'Design', Icons.design_services_outlined,
+        'Shape a practical, people-centred programme around your organisation.'),
+    ('03', 'Deliver', Icons.handshake_outlined,
+        'Bring ideas to life through meaningful learning and engaging experiences.'),
+    ('04', 'Sustain', Icons.trending_up,
+        'Build lasting habits that support continued growth and positive change.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final cols = c.maxWidth < 600 ? 1 : (c.maxWidth < 950 ? 2 : 4);
+      final w = (c.maxWidth - 16 * (cols - 1)) / cols;
+      return Wrap(
+        spacing: 16,
+        runSpacing: 16,
+        children: [
+          for (final s in _steps)
+            Container(
+              width: w,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: borderColor),
+                boxShadow: [
+                  BoxShadow(
+                      color: navy.withValues(alpha: 0.06),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4)),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    CircleAvatar(
+                      radius: 23,
+                      backgroundColor: navy,
+                      child: Icon(s.$3, size: 23, color: yellow),
+                    ),
+                    const Spacer(),
+                    Text(s.$1,
+                        style: TextStyle(
+                            color: navy.withValues(alpha: 0.18),
+                            fontSize: 30,
+                            fontWeight: FontWeight.w900)),
+                  ]),
+                  const SizedBox(height: 14),
+                  Text(s.$2,
+                      style: const TextStyle(
+                          color: navy, fontSize: 19, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 8),
+                  Text(s.$4, style: const TextStyle(color: Colors.black54, height: 1.6)),
+                ],
+              ),
+            ),
+        ],
+      );
+    });
+  }
+}
+
+/// Animated number counter, e.g. "1,100+".
 class _CountUp extends StatelessWidget {
   final int target;
   final String suffix;
@@ -395,7 +509,7 @@ class _CountUp extends StatelessWidget {
       builder: (_, v, _) => Text(
         '${_fmt(v.round())}$suffix',
         semanticsLabel: '${_fmt(target)}$suffix',
-        style: const TextStyle(color: yellow, fontSize: 56, fontWeight: FontWeight.w900),
+        style: const TextStyle(color: yellow, fontSize: 44, fontWeight: FontWeight.w900),
       ),
     );
   }

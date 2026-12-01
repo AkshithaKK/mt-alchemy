@@ -20,6 +20,7 @@ class ServicesPage extends StatelessWidget {
       child: Column(
         children: [
           const PageBanner(
+            image: 'assets/images/photo22.jpg',
             title: 'Services for Corporates',
             subtitle:
                 'Programmes that build emotionally intelligent leaders and resilient '

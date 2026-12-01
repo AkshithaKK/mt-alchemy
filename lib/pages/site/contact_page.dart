@@ -79,6 +79,7 @@ class _ContactPageState extends State<ContactPage> {
       child: Column(
         children: [
           const PageBanner(
+            image: 'assets/images/service_corporate.jpg',
             title: "Let's build a thriving workplace together.",
             subtitle:
             'Tell us about your coaching, training or partnership needs and we will get back to you.',

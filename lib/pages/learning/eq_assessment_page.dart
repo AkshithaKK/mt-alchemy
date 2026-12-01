@@ -70,6 +70,7 @@ class _EqAssessmentPageState extends State<EqAssessmentPage> {
       child: Column(
         children: [
           const PageBanner(
+            image: 'assets/images/photo20.jpg',
             title: 'EQ Self-Assessment',
             subtitle:
                 'Twenty quick statements, about five minutes. See where your emotional '

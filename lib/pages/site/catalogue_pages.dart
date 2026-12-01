@@ -21,6 +21,7 @@ class LearningPage extends StatelessWidget {
       child: Column(
         children: [
           const PageBanner(
+            image: 'assets/images/training.jpg',
             title: 'Learn. Apply. Grow.',
             subtitle:
                 'Self-paced courses on emotional intelligence, leadership and well-being, '
@@ -65,6 +66,7 @@ class StorePage extends StatelessWidget {
       child: Column(
         children: [
           const PageBanner(
+            image: 'assets/images/resources.jpg',
             title: 'MT Alchemy Store',
             subtitle:
             'Digital downloads and physical learning tools for individuals and teams.',

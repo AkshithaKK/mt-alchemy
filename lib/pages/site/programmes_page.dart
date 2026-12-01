@@ -44,6 +44,7 @@ class _ProgrammesPageState extends State<ProgrammesPage> {
       child: Column(
         children: [
           const PageBanner(
+            image: 'assets/images/photo23.jpg',
             title: 'Corporate Programmes',
             subtitle:
                 'Browse ready-made programmes, then shape them around your workforce. '

@@ -19,6 +19,7 @@ class OrganizationsPage extends StatelessWidget {
       child: Column(
         children: [
           const PageBanner(
+            image: 'assets/images/hero_team.jpg',
             title: 'Build emotionally intelligent leaders and resilient workplace cultures.',
             subtitle:
                 'For HR teams and leaders who want people to stay, grow and work well together.',
